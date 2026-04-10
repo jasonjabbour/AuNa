@@ -66,6 +66,11 @@
                 </collision>
             </link>
             <link name="walls-collision-link">
+                <visual name="walls-visual">
+                    <geometry>
+                        <mesh><uri>model://racetrack/walls.dae</uri></mesh>
+                    </geometry>
+                </visual>
                 <collision name="walls-collision">
                     <geometry>
                         <!-- Relative path defined in package.xml -->

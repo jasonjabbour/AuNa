@@ -1,0 +1,37 @@
+rays,num_stalls,mean_stall_ms,min_stall_ms,max_stall_ms,total_stall_ms,stall_pct,physics_running_ms,total_wall_ms
+--- Testing 5000 rays ---
+  Set samples=5000 in URDF
+  Rebuilt containers
+  Started racing profile, waiting 30s...
+  Activated wallfollowing, measuring for 15s...
+5000,363,40.1,32.8,57.8,14555.0,99.6,64.1,14619.2
+  Done: mean_stall=40.1ms, stall_pct=99.6%
+--- Testing 10000 rays ---
+  Set samples=10000 in URDF
+  Rebuilt containers
+  Started racing profile, waiting 30s...
+  Activated wallfollowing, measuring for 15s...
+10000,313,46.6,32.6,75.1,14599.6,99.6,57.7,14657.3
+  Done: mean_stall=46.6ms, stall_pct=99.6%
+--- Testing 20000 rays ---
+  Set samples=20000 in URDF
+  Rebuilt containers
+  Started racing profile, waiting 30s...
+  Activated wallfollowing, measuring for 15s...
+20000,237,61.1,32.6,125.7,14486.6,99.5,77.6,14564.1
+  Done: mean_stall=61.1ms, stall_pct=99.5%
+--- Testing 50000 rays ---
+  Set samples=50000 in URDF
+  Rebuilt containers
+  Started racing profile, waiting 30s...
+  Activated wallfollowing, measuring for 15s...
+50000,124,116.7,32.5,289.8,14467.8,99.8,25.6,14493.4
+  Done: mean_stall=116.7ms, stall_pct=99.8%
+--- Testing 100000 rays ---
+  Set samples=100000 in URDF
+  Rebuilt containers
+  Started racing profile, waiting 30s...
+  Activated wallfollowing, measuring for 15s...
+100000,73,193.2,33.1,525.7,14103.6,99.9,13.6,14117.3
+  Done: mean_stall=193.2ms, stall_pct=99.9%
+--- Restored URDF to 1080 samples ---

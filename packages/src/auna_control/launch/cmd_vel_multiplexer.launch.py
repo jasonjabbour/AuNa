@@ -37,11 +37,13 @@ def generate_launch_description():
 
     # auna_common paths
     auna_common_path = "/home/ubuntu/workspace/auna_common"
+    car_model = os.environ.get('CAR_MODEL', 'race_car')
+    config_suffix = '_autocar' if car_model == 'autocar' else ''
     param_file = os.path.join(
         auna_common_path,
         'config',
         'control',
-        'params.yaml'
+        f'params{config_suffix}.yaml'
     )
     topic_file = os.path.join(
         auna_common_path,

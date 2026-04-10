@@ -40,7 +40,7 @@ ament_target_dependencies(wallfollowing_lib
   std_msgs
 )
 
-# Create executable
+# Create wallfollowing executable
 add_executable(wallfollowing_node
   src/wallfollowing_main.cpp
 )
@@ -56,15 +56,47 @@ ament_target_dependencies(wallfollowing_node
   rclcpp
 )
 
+# Create Follow the Gap library and executable
+add_library(follow_the_gap_lib SHARED
+  src/follow_the_gap.cpp
+)
+
+target_include_directories(follow_the_gap_lib PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+
+ament_target_dependencies(follow_the_gap_lib
+  rclcpp
+  ackermann_msgs
+  sensor_msgs
+)
+
+add_executable(follow_the_gap_node
+  src/follow_the_gap_main.cpp
+)
+
+target_include_directories(follow_the_gap_node PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+
+target_link_libraries(follow_the_gap_node follow_the_gap_lib)
+
+ament_target_dependencies(follow_the_gap_node
+  rclcpp
+)
+
 # Install executables
 install(TARGETS
   wallfollowing_node
+  follow_the_gap_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
 # Install libraries
 install(
-  TARGETS wallfollowing_lib
+  TARGETS wallfollowing_lib follow_the_gap_lib
   EXPORT export_${PROJECT_NAME}
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib

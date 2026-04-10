@@ -1,0 +1,6 @@
+output_samples,msg_size_kb,max_velocity,lap_completed,lap_time_s,collisions,total_distance_m
+50000,390,1.0,True,135.88,0,105.97
+50000,390,2.0,True,67.97,0,106.24
+50000,390,4.0,False,None,472,20.39
+50000,390,6.0,False,None,0,0.0
+50000,390,8.0,False,None,469,12.63

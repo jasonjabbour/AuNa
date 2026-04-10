@@ -104,7 +104,7 @@ controller_server:
   ros__parameters:
     odom_topic: odom
     use_sim_time: True
-    controller_frequency: 10.0
+    controller_frequency: 20.0
     progress_checker_plugin: "progress_checker"
     goal_checker_plugins: ["goal_checker"]
     # controller_plugin_types: ["teb_local_planner::TebLocalPlannerROS"]
@@ -140,10 +140,10 @@ controller_server:
     #   use_cost_regulated_linear_velocity_scaling: false
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.5
+      desired_linear_vel: 2.0
       lookahead_dist: 2.0
-      min_lookahead_dist: 0.1
-      max_lookahead_dist: 0.5
+      min_lookahead_dist: 0.3
+      max_lookahead_dist: 3.0
       lookahead_time: 1.0
       rotate_to_heading_angular_vel: 1.8
       transform_tolerance: 0.1
@@ -176,7 +176,21 @@ local_costmap:
       height: 3
       resolution: 0.05
       robot_radius: 0.22
-      plugins: ["static_layer", "inflation_layer"]
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 30.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 25.0
+          obstacle_min_range: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0

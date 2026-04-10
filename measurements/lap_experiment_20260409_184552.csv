@@ -1,0 +1,4 @@
+output_samples,msg_size_kb,max_velocity,trial,lap_completed,lap_time_s,collisions,total_distance_m,scan_transport_us,scan_compute_us,path_file
+13107194,102400,1.0,1,False,None,240,0.53,59942.7,6147.5,path_13107194_1.0ms_t1_20260409_184552.csv
+13107194,102400,2.0,1,False,None,243,0.61,81326.5,6644.4,path_13107194_2.0ms_t1_20260409_184552.csv
+13107194,102400,3.0,1,False,None,0,0.0,85386.1,6571.6,path_13107194_3.0ms_t1_20260409_184552.csv

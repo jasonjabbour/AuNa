@@ -1,0 +1,26 @@
+/**/wallfollowing_node:
+  ros__parameters:
+    # PID controller parameters (same as race_car baseline, proven to work)
+    kp: 0.6
+    kd: 0.1
+    ki: 0.0
+
+    # Controller parameters (identical to race_car)
+    desired_distance: 0.5
+    velocity: 2.0
+    max_steering_angle: 0.4189
+    min_velocity: 0.7
+    max_velocity: 2.0
+    error_threshold: 1.0
+
+    # Control loop rate (Hz) — runs independently of scan arrival
+    control_rate: 100.0
+
+    # Wall detection angles (in radians)
+    angle_a: 0.7854  # π/4 (45 degrees)
+    angle_b: 1.5708  # π/2 (90 degrees)
+    lookahead_distance: 2.0
+
+    # Topic names
+    lidarscan_topic: "scan"
+    drive_topic: "cmd_vel/wallfollowing"

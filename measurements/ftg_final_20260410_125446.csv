@@ -1,0 +1,6 @@
+msg_size_mb,output_samples,max_speed,min_speed,lap_completed,lap_time_s,collisions,total_distance_m
+2.5,327674,6.0,2.2,True,41.7,0,109.18
+5,655354,6.0,2.2,True,42.42,0,109.29
+10,1310714,6.0,2.2,False,None,112,27.77
+15,1966074,6.0,2.2,False,None,130,33.27
+20,2621434,6.0,2.2,False,None,112,38.98

@@ -23,6 +23,9 @@ find_package(std_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
+find_package(gazebo_dev REQUIRED)
+find_package(gazebo_ros REQUIRED)
+find_package(sensor_msgs REQUIRED)
 
 # Include directories
 include_directories(include)
@@ -46,6 +49,23 @@ ament_target_dependencies(robot_name_publisher ${robot_name_publisher_dependenci
 # Link libraries
 target_link_libraries(robot_name_publisher robot_name_publisher_node)
 
+# Async ray sensor plugin
+add_library(async_ray_sensor_plugin SHARED
+  src/async_ray_sensor_plugin.cpp
+)
+target_include_directories(async_ray_sensor_plugin PUBLIC
+  ${GAZEBO_INCLUDE_DIRS}
+)
+target_link_libraries(async_ray_sensor_plugin
+  ${GAZEBO_LIBRARIES}
+)
+ament_target_dependencies(async_ray_sensor_plugin
+  gazebo_dev
+  gazebo_ros
+  rclcpp
+  sensor_msgs
+)
+
 # Install directories
 install(DIRECTORY
   launch
@@ -62,6 +82,7 @@ install(TARGETS
 # Install libraries
 install(TARGETS
   robot_name_publisher_node
+  async_ray_sensor_plugin
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin

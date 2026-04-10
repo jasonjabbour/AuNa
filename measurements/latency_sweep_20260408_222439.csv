@@ -1,0 +1,3 @@
+samples,msg_size_bytes,scan_transport_us,scan_compute_us,cmd_transport_us,cmd_compute_us,twist_transport_us,twist_compute_us
+1080,8688,5459.6,68.0,168.5,46.0,127.1,4.1
+16000,128048,5701.8,67.8,161.9,33.0,135.7,3.8

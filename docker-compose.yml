@@ -38,6 +38,8 @@ x-package-base: &package-base
     - ./packages/src:/home/ubuntu/workspace/packages/src:cached
     - ./auna_common:/home/ubuntu/workspace/auna_common:ro
     - /var/run/lttng:/var/run/lttng:rw
+    - ./traces:/home/ubuntu/workspace/traces:rw
+    - ./scripts:/home/ubuntu/workspace/scripts:ro
 
 x-physical-base: &physical-base
   <<: *common-base
@@ -67,6 +69,9 @@ x-gui-base: &gui-base
     - ${XDG_RUNTIME_DIR}:/tmp/runtime-ubuntu:rw
     # Tracing
     - /var/run/lttng:/var/run/lttng:rw
+    # Scripts and measurements
+    - ./scripts:/home/ubuntu/workspace/scripts:ro
+    - ./traces:/home/ubuntu/workspace/traces:rw
   environment:
     - DISPLAY=${DISPLAY}
     - XDG_RUNTIME_DIR=/tmp/runtime-ubuntu

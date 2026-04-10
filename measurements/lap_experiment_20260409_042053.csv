@@ -1,0 +1,5 @@
+output_samples,msg_size_kb,max_velocity,lap_completed,lap_time_s,collisions,total_distance_m,path_file
+50000,390,3.5,False,None,304,29.45,path_50000_3.5ms_20260409_042053.csv
+50000,390,4.0,False,None,307,28.13,path_50000_4.0ms_20260409_042053.csv
+100000,781,3.5,True,41.61,0,107.72,path_100000_3.5ms_20260409_042053.csv
+100000,781,4.0,False,None,307,25.72,path_100000_4.0ms_20260409_042053.csv

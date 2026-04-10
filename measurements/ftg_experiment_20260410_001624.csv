@@ -1,0 +1,6 @@
+output_samples,msg_size_kb,max_speed,lap_completed,lap_time_s,collisions,total_distance_m,path_file
+50000,390,6.0,True,53.99,0,108.78,path_ftg_50000_6.0ms_20260410_001624.csv
+50000,390,8.0,False,None,250,34.9,path_ftg_50000_8.0ms_20260410_001624.csv
+50000,390,10.0,False,None,265,7.6,path_ftg_50000_10.0ms_20260410_001624.csv
+200000,1562,6.0,True,53.56,0,108.64,path_ftg_200000_6.0ms_20260410_001624.csv
+200000,1562,8.0,False,None,152,33.49,path_ftg_200000_8.0ms_20260410_001624.csv

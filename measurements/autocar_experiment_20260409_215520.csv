@@ -1,0 +1,2 @@
+car_model,output_samples,msg_size_kb,max_velocity,lap_completed,lap_time_s,collisions,total_distance_m,scan_transport_us,path_file
+autocar,1080,8,2.0,True,28.92,0,20.19,5370.8,path_autocar_1080_2.0ms_20260409_215520.csv

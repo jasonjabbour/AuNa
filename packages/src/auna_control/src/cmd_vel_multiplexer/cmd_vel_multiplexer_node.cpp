@@ -263,6 +263,10 @@ void CmdVelMultiplexerNode::twist_regular_callback(
     source_name.c_str(),
     last_received_msgs_[source_name].drive.speed,
     last_received_msgs_[source_name].drive.steering_angle);
+
+  if (source_name == current_source_) {
+    publishTimerCallback();
+  }
 }
 
 AckermannDriveStamped CmdVelMultiplexerNode::twist_regular_to_ackermann(
@@ -290,6 +294,10 @@ void CmdVelMultiplexerNode::twist_callback(
     source_name.c_str(),
     last_received_msgs_[source_name].drive.speed,
     last_received_msgs_[source_name].drive.steering_angle);
+
+  if (source_name == current_source_) {
+    publishTimerCallback();
+  }
 }
 
 void CmdVelMultiplexerNode::ackermann_callback(
@@ -303,6 +311,11 @@ void CmdVelMultiplexerNode::ackermann_callback(
     source_name.c_str(), msg->drive.speed,
     msg->drive.steering_angle);
   last_received_msgs_[source_name] = *msg;
+
+  // Publish immediately if this is the active source (event-driven)
+  if (source_name == current_source_) {
+    publishTimerCallback();
+  }
 }
 
 void CmdVelMultiplexerNode::toggleSourceCallback(

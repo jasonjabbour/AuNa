@@ -24,7 +24,15 @@
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<WallFollow>());
+
+  // Multi-threaded executor: timer (control loop) and subscription
+  // (scan deserialization) run on separate threads so the control
+  // loop never stalls during large message deserialization.
+  rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 2);
+  auto node = std::make_shared<WallFollow>();
+  executor.add_node(node);
+  executor.spin();
+
   rclcpp::shutdown();
   return 0;
 }

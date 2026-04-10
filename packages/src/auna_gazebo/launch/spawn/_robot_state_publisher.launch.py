@@ -23,6 +23,7 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch import LaunchDescription
 from launch.substitutions import LaunchConfiguration, Command
 from launch.actions import DeclareLaunchArgument
@@ -34,7 +35,8 @@ def generate_launch_description():
     pkg_dir = get_package_share_directory('auna_gazebo')
 
     # Paths to folders and files
-    default_model_path = os.path.join(pkg_dir, 'models/race_car/model.urdf')
+    car_model = os.environ.get('CAR_MODEL', 'race_car')
+    default_model_path = os.path.join(pkg_dir, f'models/{car_model}/model.urdf')
 
     # Launch Configurations
     model = LaunchConfiguration('model')
@@ -60,9 +62,9 @@ def generate_launch_description():
         name='robot_state_publisher',
         output='screen',
         parameters=[{
-            'robot_description': Command([
-                'xacro ', model
-            ]),
+            'robot_description': ParameterValue(
+                Command(['xacro ', model]), value_type=str
+            ),
             'use_sim_time': use_sim_time
         }],
         remappings=[

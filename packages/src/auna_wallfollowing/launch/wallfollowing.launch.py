@@ -36,26 +36,35 @@ def include_launch_description(context: LaunchContext):
 
     # auna_common paths
     auna_common_path = "/home/ubuntu/workspace/auna_common"
-    config_file = os.path.join(
-        auna_common_path,
-        'config',
-        'wallfollowing',
-        'wallfollowing.yaml'
-    )
+    controller_type = os.environ.get('CONTROLLER_TYPE', 'wallfollowing')
+    car_model = os.environ.get('CAR_MODEL', 'race_car')
 
-    wallfollowing_node = Node(
-        package='auna_wallfollowing',
-        executable='wallfollowing_node',
-        name='wallfollowing_node',
-        output='screen',
-        parameters=[config_file],
-    )
+    if controller_type == 'follow_the_gap':
+        config_file = os.path.join(
+            auna_common_path, 'config', 'wallfollowing', 'follow_the_gap.yaml')
+        node = Node(
+            package='auna_wallfollowing',
+            executable='follow_the_gap_node',
+            name='follow_the_gap',
+            output='screen',
+            parameters=[config_file],
+        )
+    else:
+        config_suffix = '_autocar' if car_model == 'autocar' else ''
+        config_file = os.path.join(
+            auna_common_path, 'config', 'wallfollowing',
+            f'wallfollowing{config_suffix}.yaml')
+        node = Node(
+            package='auna_wallfollowing',
+            executable='wallfollowing_node',
+            name='wallfollowing_node',
+            output='screen',
+            parameters=[config_file],
+        )
 
     push_ns = PushRosNamespace(namespace)
     launch_description_content.append(push_ns)
-
-    # Add the wallfollowing node to the launch description content
-    launch_description_content.append(wallfollowing_node)
+    launch_description_content.append(node)
 
     return launch_description_content
 
