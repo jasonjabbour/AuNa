@@ -42,7 +42,8 @@ URDF="${PROJECT_DIR}/packages/src/auna_gazebo/models/race_car/model.urdf"
 FTG_YAML="${PROJECT_DIR}/auna_common/config/wallfollowing/follow_the_gap.yaml"
 RESULTS_DIR="${PROJECT_DIR}/measurements"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-NPZ_NAME="scan_data_${SIZE_MB}MB_${MAX_SPEED}ms_${TIMESTAMP}.npz"
+BASE_NAME="scan_data_${SIZE_MB}MB_${MAX_SPEED}ms_${TIMESTAMP}"
+NPZ_NAME="${BASE_NAME}.npz"
 CONTAINER_OUTPUT="/home/ubuntu/workspace/traces/${NPZ_NAME}"
 HOST_OUTPUT="${RESULTS_DIR}/${NPZ_NAME}"
 
@@ -124,20 +125,28 @@ echo "Collector result: $RESULT"
 docker start rviz 2>/dev/null && echo "  rviz restarted" || true
 
 # ── Copy output to measurements/ ─────────────────────────────────
-TRACES_FILE="${PROJECT_DIR}/traces/${NPZ_NAME}"
-if [ -f "$TRACES_FILE" ]; then
-    mv "$TRACES_FILE" "$HOST_OUTPUT"
+# Collector now saves separate .npy files to avoid CRC corruption
+TRACES_BASE="${PROJECT_DIR}/traces/${BASE_NAME}"
+FOUND=0
+for ext in _ranges.npy _intensities.npy _meta.npz; do
+    SRC="${TRACES_BASE}${ext}"
+    DST="${RESULTS_DIR}/${BASE_NAME}${ext}"
+    if [ -f "$SRC" ]; then
+        mv "$SRC" "$DST"
+        FOUND=1
+    fi
+done
+
+if [ "$FOUND" = "1" ]; then
+    TOTAL_SIZE=$(du -ch "${RESULTS_DIR}/${BASE_NAME}"_* 2>/dev/null | tail -1 | cut -f1)
     echo ""
     echo "============================================"
-    echo "  Data saved: ${HOST_OUTPUT}"
-    echo "  File size: $(du -h "$HOST_OUTPUT" | cut -f1)"
+    echo "  Data saved: ${RESULTS_DIR}/${BASE_NAME}_*.npy"
+    echo "  Total size: ${TOTAL_SIZE}"
     echo "  Done: $(date)"
     echo "============================================"
-    echo ""
-    echo "Visualize with:"
-    echo "  python3 scripts/visualize_scans.py ${HOST_OUTPUT}"
 else
-    echo "ERROR: Output file not found at ${TRACES_FILE}"
+    echo "ERROR: Output files not found at ${TRACES_BASE}_*"
     echo "Check container logs: docker logs gazebo"
     exit 1
 fi

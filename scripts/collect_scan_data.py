@@ -26,6 +26,7 @@ class ScanCollector(Node):
         super().__init__('scan_collector')
         self.max_scans = max_scans
         self.ranges_list = []
+        self.intensities_list = []
         self.timestamps = []
         self.metadata = None
         self.done = False
@@ -60,8 +61,9 @@ class ScanCollector(Node):
                 f'range [{msg.range_min:.1f}, {msg.range_max:.1f}] m, '
                 f'~{self.metadata["msg_size_bytes"] / 1e6:.1f} MB per message')
 
-        # Store ranges as float32
+        # Store ranges and intensities as float32
         self.ranges_list.append(np.array(msg.ranges, dtype=np.float32))
+        self.intensities_list.append(np.array(msg.intensities, dtype=np.float32))
 
         # Store sim-time timestamp
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
@@ -108,6 +110,7 @@ def main():
     if n > 0:
         node.get_logger().info(f'Stacking {n} scans into array...')
         ranges = np.stack(node.ranges_list)
+        intensities = np.stack(node.intensities_list)
         timestamps = np.array(node.timestamps, dtype=np.float64)
 
         # Precompute angle array for convenience
@@ -121,31 +124,41 @@ def main():
         meta['collection_wall_time_s'] = round(time.monotonic() - t0, 2)
         meta['collection_timestamp'] = time.strftime('%Y-%m-%d %H:%M:%S')
 
-        os.makedirs(os.path.dirname(output), exist_ok=True)
+        # Save as separate .npy files to avoid CRC corruption in large npz
+        out_base = output.replace('.npz', '')
+        out_dir = os.path.dirname(output)
+        os.makedirs(out_dir, exist_ok=True)
 
+        total_bytes = ranges.nbytes + intensities.nbytes
         node.get_logger().info(
-            f'Saving {ranges.shape} ({ranges.nbytes / 1e9:.2f} GB) to {output} ...')
-        # Use uncompressed npz to avoid CRC corruption on large arrays
-        np.savez(
-            output,
-            ranges=ranges,           # (N, M) float32 - the training data
-            angles=angles,           # (M,)   float32 - ray angles in radians
-            timestamps=timestamps,   # (N,)   float64 - sim-time per scan
-            metadata_json=json.dumps(meta),
-        )
+            f'Saving ranges {ranges.shape} + intensities {intensities.shape} '
+            f'({total_bytes / 1e9:.2f} GB) as separate .npy files ...')
 
-        file_size = os.path.getsize(output)
+        ranges_path = out_base + '_ranges.npy'
+        intensities_path = out_base + '_intensities.npy'
+        meta_path = out_base + '_meta.npz'
+
+        np.save(ranges_path, ranges)
+        np.save(intensities_path, intensities)
+        np.savez(meta_path,
+                 angles=angles,
+                 timestamps=timestamps,
+                 metadata_json=json.dumps(meta))
+
+        total_size = (os.path.getsize(ranges_path) +
+                      os.path.getsize(intensities_path) +
+                      os.path.getsize(meta_path))
         node.get_logger().info(
-            f'Saved: {output} ({file_size / 1e6:.1f} MB on disk)')
+            f'Saved: {out_base}_*.npy ({total_size / 1e6:.1f} MB on disk)')
 
         # Print machine-readable summary to stdout
         print(json.dumps({
             'num_scans': n,
             'samples_per_scan': int(ranges.shape[1]),
             'shape': list(ranges.shape),
-            'raw_size_gb': round(ranges.nbytes / 1e9, 2),
-            'file_size_mb': round(file_size / 1e6, 1),
-            'output': output,
+            'raw_size_gb': round(total_bytes / 1e9, 2),
+            'file_size_mb': round(total_size / 1e6, 1),
+            'output_base': out_base,
         }))
     else:
         node.get_logger().error('No scans collected!')
