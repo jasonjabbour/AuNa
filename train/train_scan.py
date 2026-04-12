@@ -31,15 +31,14 @@ from torch.utils.data import Dataset, DataLoader, random_split
 DATASET_DIR = "../datasets/scan"
 SAVE_DIR = "../models/scan"
 MAX_RANGE = 5.0          # FTG's max_range — normalize ranges to [0, 1]
-MAX_INTENSITY = 1.0      # intensities are all 0.0 in current data, but keep general
 BATCH_SIZE = 4
 EPOCHS = 50
 LR = 1e-3
-IN_CHANNELS = 2          # channel 0: ranges, channel 1: intensities
-TARGET_H, TARGET_W = 2048, 1280
+IN_CHANNELS = 1          # ranges only (intensities dropped in sensor plugin)
+TARGET_H, TARGET_W = 4096, 1280  # 4096 * 1280 = 5,242,880 = 20 MiB of float32
 
 DOWNSAMPLE_SWEEP = [4, 8, 16, 32, 64]
-LATENT_CHANNEL_SWEEP = [2]   # 2 latent channels to match 2 input channels
+LATENT_CHANNEL_SWEEP = [1]
 MID_CH = 32
 
 assert os.path.isdir(DATASET_DIR), f"Missing: {DATASET_DIR}"
@@ -50,22 +49,19 @@ assert len(scan_files) > 0, "No .npy files found!"
 
 # ── Dataset ───────────────────────────────────────────────────────
 class ScanDataset(Dataset):
-    """Loads 2-channel .npy scan files (ranges + intensities), normalizes to [0, 1]."""
+    """Loads .npy scan files (ranges only), normalizes to [0, 1]."""
 
-    def __init__(self, scan_dir, max_range=5.0, max_intensity=1.0):
+    def __init__(self, scan_dir, max_range=5.0):
         self.paths = sorted(glob.glob(os.path.join(scan_dir, "*.npy")))
         self.max_range = float(max_range)
-        self.max_intensity = float(max_intensity)
 
     def __len__(self):
         return len(self.paths)
 
     def __getitem__(self, idx):
-        d = np.load(self.paths[idx]).astype(np.float32)  # (2, 2048, 1280)
-        # Normalize each channel to [0, 1]
-        d[0] = np.clip(d[0], 0.0, self.max_range) / self.max_range
-        d[1] = np.clip(d[1], 0.0, self.max_intensity) / self.max_intensity
-        return torch.from_numpy(d)  # (2, 2048, 1280)
+        d = np.load(self.paths[idx]).astype(np.float32)  # (4096, 1280)
+        d = np.clip(d, 0.0, self.max_range) / self.max_range  # -> [0, 1]
+        return torch.from_numpy(d).unsqueeze(0)  # (1, 4096, 1280)
 
 
 # ── Architecture ──────────────────────────────────────────────────
@@ -241,7 +237,7 @@ if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"Device: {device}")
 
-    dataset = ScanDataset(DATASET_DIR, max_range=MAX_RANGE, max_intensity=MAX_INTENSITY)
+    dataset = ScanDataset(DATASET_DIR, max_range=MAX_RANGE)
     print(f"Sample shape: {dataset[0].shape}")
 
     n = len(dataset)
@@ -254,11 +250,11 @@ if __name__ == "__main__":
 
     train_loader = DataLoader(
         train_ds, batch_size=BATCH_SIZE, shuffle=True,
-        num_workers=2, pin_memory=True,
+        num_workers=0, pin_memory=True,
     )
     val_loader = DataLoader(
         val_ds, batch_size=BATCH_SIZE, shuffle=False,
-        num_workers=2, pin_memory=True,
+        num_workers=0, pin_memory=True,
     )
 
     os.makedirs(SAVE_DIR, exist_ok=True)

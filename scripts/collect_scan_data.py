@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Collect LaserScan data for autoencoder training.
-Subscribes to /robot1/scan, saves range arrays as compressed numpy .npz.
+Collect LaserScan range data for autoencoder training.
+Subscribes to /robot1/scan, saves ranges as a single .npy file.
+
+Intensities are dropped (plugin publishes empty intensities).
+The ranges array IS the full transport payload (~20 MB per scan).
 
 Runs inside the gazebo Docker container where ROS2 topics are accessible.
 
 Usage:
-    python3 collect_scan_data.py --max-scans 200 --output /path/to/output.npz
-    python3 collect_scan_data.py --max-scans 500 --timeout 120
+    python3 collect_scan_data.py --max-scans 500 --output /path/to/output.npz
 """
 
 import rclpy
@@ -26,7 +28,6 @@ class ScanCollector(Node):
         super().__init__('scan_collector')
         self.max_scans = max_scans
         self.ranges_list = []
-        self.intensities_list = []
         self.timestamps = []
         self.metadata = None
         self.done = False
@@ -53,7 +54,7 @@ class ScanCollector(Node):
                 'range_min': float(msg.range_min),
                 'range_max': float(msg.range_max),
                 'num_samples': len(msg.ranges),
-                'msg_size_bytes': len(msg.ranges) * 4 * 2 + 48,
+                'msg_size_bytes': len(msg.ranges) * 4,  # ranges only
             }
             self.get_logger().info(
                 f'First scan received: {len(msg.ranges)} samples, '
@@ -61,9 +62,8 @@ class ScanCollector(Node):
                 f'range [{msg.range_min:.1f}, {msg.range_max:.1f}] m, '
                 f'~{self.metadata["msg_size_bytes"] / 1e6:.1f} MB per message')
 
-        # Store ranges and intensities as float32
+        # Store ranges as float32
         self.ranges_list.append(np.array(msg.ranges, dtype=np.float32))
-        self.intensities_list.append(np.array(msg.intensities, dtype=np.float32))
 
         # Store sim-time timestamp
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
@@ -110,53 +110,43 @@ def main():
     if n > 0:
         node.get_logger().info(f'Stacking {n} scans into array...')
         ranges = np.stack(node.ranges_list)
-        intensities = np.stack(node.intensities_list)
         timestamps = np.array(node.timestamps, dtype=np.float64)
 
-        # Precompute angle array for convenience
         meta = node.metadata
         angles = np.linspace(
             meta['angle_min'], meta['angle_max'],
             meta['num_samples'], dtype=np.float32)
 
-        # Add collection info to metadata
         meta['num_scans_collected'] = n
         meta['collection_wall_time_s'] = round(time.monotonic() - t0, 2)
         meta['collection_timestamp'] = time.strftime('%Y-%m-%d %H:%M:%S')
 
-        # Save as separate .npy files to avoid CRC corruption in large npz
+        # Save as separate .npy files to avoid CRC corruption on large arrays
         out_base = output.replace('.npz', '')
         out_dir = os.path.dirname(output)
         os.makedirs(out_dir, exist_ok=True)
 
-        total_bytes = ranges.nbytes + intensities.nbytes
         node.get_logger().info(
-            f'Saving ranges {ranges.shape} + intensities {intensities.shape} '
-            f'({total_bytes / 1e9:.2f} GB) as separate .npy files ...')
+            f'Saving ranges {ranges.shape} ({ranges.nbytes / 1e9:.2f} GB) ...')
 
         ranges_path = out_base + '_ranges.npy'
-        intensities_path = out_base + '_intensities.npy'
         meta_path = out_base + '_meta.npz'
 
         np.save(ranges_path, ranges)
-        np.save(intensities_path, intensities)
         np.savez(meta_path,
                  angles=angles,
                  timestamps=timestamps,
                  metadata_json=json.dumps(meta))
 
-        total_size = (os.path.getsize(ranges_path) +
-                      os.path.getsize(intensities_path) +
-                      os.path.getsize(meta_path))
+        total_size = os.path.getsize(ranges_path) + os.path.getsize(meta_path)
         node.get_logger().info(
-            f'Saved: {out_base}_*.npy ({total_size / 1e6:.1f} MB on disk)')
+            f'Saved: {out_base}_ranges.npy ({total_size / 1e6:.1f} MB on disk)')
 
-        # Print machine-readable summary to stdout
         print(json.dumps({
             'num_scans': n,
             'samples_per_scan': int(ranges.shape[1]),
             'shape': list(ranges.shape),
-            'raw_size_gb': round(total_bytes / 1e9, 2),
+            'raw_size_gb': round(ranges.nbytes / 1e9, 2),
             'file_size_mb': round(total_size / 1e6, 1),
             'output_base': out_base,
         }))

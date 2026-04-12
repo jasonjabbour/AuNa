@@ -179,15 +179,16 @@ private:
     double rate = GetUpdateRate();
     scan_msg_.scan_time = (rate > 0.0) ? static_cast<float>(1.0 / rate) : 0.0f;
     scan_msg_.ranges.resize(out_count);
-    scan_msg_.intensities.resize(out_count);
+    // Publish empty intensities — saves ~50% message size.
+    // FTG controller does not use intensities.
+    scan_msg_.intensities.clear();
 
     native_ranges_.resize(native_ray_count_);
-    native_intensities_.resize(native_ray_count_);
 
     publish_running_ = true;
     publish_thread_ = std::thread(&AsyncRaySensorPlugin::PublishLoop, this);
 
-    int msg_kb = (48 + out_count * 4 * 2) / 1024;
+    int msg_kb = (48 + out_count * 4) / 1024;
     gzmsg << "AsyncRaySensorPlugin: native=" << native_ray_count_
           << " output=" << out_count << " (~" << msg_kb << " KB)"
           << " rate=" << rate << " Hz"
@@ -206,7 +207,6 @@ private:
     int count = std::min(static_cast<int>(_width * _height), native_ray_count_);
     for (int i = 0; i < count; ++i) {
       native_ranges_[i] = _data[i * 3];
-      native_intensities_[i] = _data[i * 3 + 1];
       // Clamp inf/nan
       if (std::isinf(native_ranges_[i]) || std::isnan(native_ranges_[i])) {
         native_ranges_[i] = scan_msg_.range_max;
@@ -223,7 +223,6 @@ private:
 
     for (int i = 0; i < native_ray_count_; ++i) {
       native_ranges_[i] = static_cast<float>(ray_sensor_->Range(i));
-      native_intensities_[i] = static_cast<float>(ray_sensor_->Retro(i));
     }
 
     FillAndNotify();
@@ -236,11 +235,9 @@ private:
 
     if (output_samples_ > 0 && output_samples_ != native_ray_count_) {
       Interpolate(native_ranges_, scan_msg_.ranges);
-      Interpolate(native_intensities_, scan_msg_.intensities);
     } else {
       for (int i = 0; i < native_ray_count_; ++i) {
         scan_msg_.ranges[i] = native_ranges_[i];
-        scan_msg_.intensities[i] = native_intensities_[i];
       }
     }
 
@@ -290,7 +287,6 @@ private:
   int output_samples_ = 0;
   int native_ray_count_ = 0;
   std::vector<float> native_ranges_;
-  std::vector<float> native_intensities_;
 };
 
 GZ_REGISTER_SENSOR_PLUGIN(AsyncRaySensorPlugin)

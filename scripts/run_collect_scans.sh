@@ -33,9 +33,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── Derived values ────────────────────────────────────────────────
-# output_samples = (SIZE_MB * 2^20 - 48) / 8  (ranges + intensities, 4 bytes each)
-# Uses binary MiB (1,048,576) to match the experiment scripts (ftg_matrix.sh etc.)
-OUTPUT_SAMPLES=$(python3 -c "print(int(($SIZE_MB * 1048576 - 48) / 8))")
+# output_samples = (SIZE_MB * 2^20) / 4  (ranges only, intensities dropped in plugin)
+# Uses binary MiB (1,048,576). Each sample = 4 bytes (float32).
+OUTPUT_SAMPLES=$(python3 -c "print(int($SIZE_MB * 1048576 / 4))")
 
 PROJECT_DIR="/home/jeffreyma/AuNa"
 URDF="${PROJECT_DIR}/packages/src/auna_gazebo/models/race_car/model.urdf"
@@ -128,7 +128,7 @@ docker start rviz 2>/dev/null && echo "  rviz restarted" || true
 # Collector now saves separate .npy files to avoid CRC corruption
 TRACES_BASE="${PROJECT_DIR}/traces/${BASE_NAME}"
 FOUND=0
-for ext in _ranges.npy _intensities.npy _meta.npz; do
+for ext in _ranges.npy _meta.npz; do
     SRC="${TRACES_BASE}${ext}"
     DST="${RESULTS_DIR}/${BASE_NAME}${ext}"
     if [ -f "$SRC" ]; then
