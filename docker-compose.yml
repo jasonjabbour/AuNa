@@ -6,6 +6,7 @@
 x-common-base: &common-base
   privileged: true
   network_mode: host
+  runtime: nvidia
   env_file:
     - .env
   stdin_open: true
@@ -13,6 +14,9 @@ x-common-base: &common-base
   pull_policy: build
   ipc: host
   pid: "host"
+  environment:
+    - NVIDIA_VISIBLE_DEVICES=all
+    - NVIDIA_DRIVER_CAPABILITIES=all
 
 # Common build arguments that should be included in all builds
 x-build-args: &build-args
@@ -466,13 +470,24 @@ services:
     image: wallfollowing:latest
     container_name: wallfollowing
     command: ["ros2", "launch", "auna_wallfollowing", "wallfollowing.launch.py"]
+    environment:
+      - LD_LIBRARY_PATH=/opt/libtorch/lib
     profiles: ["wallfollowing"]
 
   wallfollowing_robot1:
     extends: wallfollowing
     container_name: wallfollowing_robot1
+    # IPC isolation: gives this container its own IPC namespace so that
+    # scan_decoder (which joins it) shares SHM with FTG, while encoder
+    # (ipc:host) communicates with decoder over DDS UDP.
+    # Impact on non-compression runs: sensor->FTG falls back to DDS UDP
+    # (same transport as the original FTG crash experiments with no_shm.xml).
+    ipc: shareable
     environment:
       - ROBOT_INDEX=1
+      # Set SCAN_TOPIC=scan_decoded to use compression pipeline output.
+      # Leave commented out for baseline (FTG reads "scan" directly).
+      # - SCAN_TOPIC=scan_decoded
     profiles:
       ["sim_robot1", "sim_scenario", "sim_scenario_1", "platooning", "racing"]
 
@@ -489,6 +504,59 @@ services:
     environment:
       - ROBOT_INDEX=3
     profiles: ["sim_robot3", "sim_scenario", "platooning"]
+
+  #==============================================================================
+  # SCAN COMPRESSION SERVICES (autoencoder encoder/decoder for latency experiments)
+  #
+  # Transport architecture via Docker IPC namespace isolation:
+  #   sensor (ipc:host) --[DDS SHM]--> encoder (ipc:host)
+  #   encoder (ipc:host) --[DDS UDP]--> decoder (ipc:container:wallfollowing)
+  #   decoder (ipc:container:wallfollowing) --[DDS SHM]--> FTG (ipc:shareable)
+  #
+  # All services use the same FastRTPS profile (shm_with_udp_latent.xml).
+  # SHM works within the same IPC namespace; across namespaces FastDDS
+  # falls back to UDP — giving us real DDS UDP for the latent hop.
+  #
+  # Usage:
+  #   docker compose --profile sim_robot1 --profile compression up
+  #   # wallfollowing_robot1 must also set SCAN_TOPIC=scan_decoded
+  #==============================================================================
+  scan_encoder_robot1:
+    <<: *package-base
+    build:
+      <<: *build-auna
+      args:
+        <<: *build-args
+        PACKAGE_NAMES: ${WALLFOLLOWING_PACKAGES}
+    image: scan_codec:latest
+    container_name: scan_encoder_robot1
+    # ipc: host (inherited from common-base) — same IPC as Gazebo → DDS SHM
+    environment:
+      - ROBOT_INDEX=1
+    command:
+      ["python3", "/home/ubuntu/workspace/scripts/scan_encoder_node.py"]
+    profiles: ["compression"]
+
+  scan_decoder_robot1:
+    <<: *package-base
+    build:
+      <<: *build-auna
+      args:
+        <<: *build-args
+        PACKAGE_NAMES: ${WALLFOLLOWING_PACKAGES}
+    image: scan_codec:latest
+    container_name: scan_decoder_robot1
+    # Join wallfollowing_robot1's IPC namespace → DDS SHM for decoder->FTG.
+    # Different IPC from encoder (ipc:host) → encoder->decoder uses DDS UDP.
+    ipc: "container:wallfollowing_robot1"
+    environment:
+      - ROBOT_INDEX=1
+    command:
+      ["python3", "/home/ubuntu/workspace/scripts/scan_decoder_node.py"]
+    depends_on:
+      wallfollowing_robot1:
+        condition: service_started
+    profiles: ["compression"]
 
   #==============================================================================
   # NAV2 WAYPOINT PUBLISHER SERVICES

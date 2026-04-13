@@ -6,7 +6,7 @@
     min_gap_size: 5              # minimum consecutive rays to count as a gap
 
     # Speed control
-    max_speed: 6.0
+    max_speed: 2.5
     min_speed: 2.2
 
     # Pure Pursuit geometry
@@ -21,3 +21,8 @@
     # Topics
     lidarscan_topic: "scan"
     drive_topic: "cmd_vel/wallfollowing"
+
+    # Autoencoder compression (set use_compressed_scan: true to enable)
+    use_compressed_scan: false
+    decoder_model_path: "/home/ubuntu/workspace/auna_common/models/scan/decoder_D8_traced.pt"
+    max_range_clip: 5.0

@@ -42,12 +42,19 @@ def include_launch_description(context: LaunchContext):
     if controller_type == 'follow_the_gap':
         config_file = os.path.join(
             auna_common_path, 'config', 'wallfollowing', 'follow_the_gap.yaml')
+        # SCAN_TOPIC env var overrides the lidarscan_topic parameter from YAML.
+        # Set SCAN_TOPIC=scan_decoded when running with compression pipeline;
+        # leave unset for baseline (uses YAML default: "scan").
+        params = [config_file]
+        scan_topic = os.environ.get('SCAN_TOPIC', '')
+        if scan_topic:
+            params.append({'lidarscan_topic': scan_topic})
         node = Node(
             package='auna_wallfollowing',
             executable='follow_the_gap_node',
             name='follow_the_gap',
             output='screen',
-            parameters=[config_file],
+            parameters=params,
         )
     else:
         config_suffix = '_autocar' if car_model == 'autocar' else ''

@@ -40,6 +40,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     bash-completion \
     curl \
     wget \
+    unzip \
     sudo \
     ros-${ROS_DISTRO}-rmw-zenoh-cpp \
     lttng-tools \
@@ -50,6 +51,9 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     babeltrace2 \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
+
+# Install PyTorch with CUDA for scan compression (encoder/decoder GPU inference)
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu124
 
 # Create non-root user for security
 RUN groupadd -g ${HOST_GID} ubuntu 2>/dev/null || groupmod -g ${HOST_GID} ubuntu \

@@ -485,7 +485,7 @@
       <update_rate>20</update_rate>
       <plugin name="laser" filename="libasync_ray_sensor_plugin.so">
         <frame_name>laser</frame_name>
-        <output_samples>1080</output_samples>
+        <output_samples>5242880</output_samples>
         <ros>
           <remapping>~/out:=scan</remapping>
         </ros>

@@ -1,0 +1,23 @@
+/**/follow_the_gap:
+  ros__parameters:
+    # Scan processing
+    max_range: 5.0               # clip scan ranges — shorter range = more reactive to nearby walls
+    safety_bubble_radius: 0.3    # zero out rays within this radius of nearest obstacle (m)
+    min_gap_size: 5              # minimum consecutive rays to count as a gap
+
+    # Speed control
+    max_speed: 5.0
+    min_speed: 2.5               # half of max_speed
+
+    # Pure Pursuit geometry
+    wheelbase: 0.32              # Ackermann wheelbase (m)
+    lookahead_time: 0.3          # lookahead = speed * this (s)
+    min_lookahead: 0.3           # minimum lookahead at low speed (m)
+    max_steering_angle: 0.85     # max steering output (rad) — full Ackermann range
+
+    # Control loop
+    control_rate: 100.0          # Hz
+
+    # Topics
+    lidarscan_topic: "scan"
+    drive_topic: "cmd_vel/wallfollowing"
