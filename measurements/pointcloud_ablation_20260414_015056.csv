@@ -1,0 +1,8 @@
+============================================================
+PointCloud2 Ablation — Tue 14 Apr 2026 01:50:56 AM EDT
+  Modes: fp32 int16
+  Speeds: 2.5 3.0 3.5 4.0 4.5 5.0 5.5 m/s
+  Test duration: 60s per trial
+============================================================
+mode,max_speed,wire_mb,avg_velocity,stall_count,total_samples,status
+fp32,2.5,2.0,.003,10,10,CRASH

@@ -1,0 +1,35 @@
+============================================================
+PointCloud2 Ablation — Tue 14 Apr 2026 02:43:24 AM EDT
+  Modes: fp32 int16
+  Speeds: 6.0 6.5 7.0 m/s
+  Test duration: 60s per trial
+============================================================
+mode,max_speed,wire_mb,avg_velocity,stall_count,total_samples,status
+fp32,6.0,2.0,2.440,0,10,PASS
+fp32,6.5,2.0,.004,10,10,CRASH
+fp32,7.0,2.0,.004,10,10,CRASH
+int16,6.0,1.0,2.545,0,10,PASS
+int16,6.5,1.0,2.352,0,10,PASS
+int16,7.0,1.0,.002,10,10,CRASH
+
+============================================================
+  ABLATION SUMMARY
+============================================================
+Mode      Speed       Wire(MB)    Avg Vel       Status  
+------    --------    --------    ----------    ------  
+mode      max_speedm/s  wire_mb     avg_velocitym/s  status  
+fp32      6.0m/s      2.0         2.440m/s      PASS    
+fp32      6.5m/s      2.0         .004m/s       CRASH   
+fp32      7.0m/s      2.0         .004m/s       CRASH   
+int16     6.0m/s      1.0         2.545m/s      PASS    
+int16     6.5m/s      1.0         2.352m/s      PASS    
+int16     7.0m/s      1.0         .002m/s       CRASH   
+          m/s                     m/s                   
+============================================================  m/s                     m/s                   
+  ABLATION SUMMARY  m/s                     m/s                   
+============================================================  m/s                     m/s                   
+Mode      Speed       Wire(MB)    Avg Vel       Status    m/s                     m/s                   
+------    --------    --------    ----------    ------    m/s                     m/s                   
+
+Results: /home/jeffreyma/AuNa/measurements/pointcloud_ablation_20260414_024324.csv
+============================================================

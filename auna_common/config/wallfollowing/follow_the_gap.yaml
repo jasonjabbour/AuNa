@@ -6,7 +6,7 @@
     min_gap_size: 5              # minimum consecutive rays to count as a gap
 
     # Speed control
-    max_speed: 2.5
+    max_speed: 7.0
     min_speed: 2.2
 
     # Pure Pursuit geometry
@@ -19,7 +19,7 @@
     control_rate: 100.0          # Hz
 
     # Topics
-    lidarscan_topic: "scan"
+    lidarscan_topic: "scan_raw"
     drive_topic: "cmd_vel/wallfollowing"
 
     # Autoencoder compression (set use_compressed_scan: true to enable)

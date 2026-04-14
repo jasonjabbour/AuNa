@@ -23,27 +23,31 @@
 #include <gazebo/common/common.hh>
 #include <gazebo_ros/node.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <sensor_msgs/msg/laser_scan.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
+#include <sensor_msgs/msg/point_field.hpp>
 #include <thread>
 #include <atomic>
 #include <mutex>
 #include <vector>
 #include <cmath>
+#include <cstring>
+#include <cstdint>
 #include <functional>
+#include <algorithm>
 
 namespace gazebo
 {
-/// \brief Gazebo sensor plugin that publishes LaserScan with optional
-/// upsampling.  Supports both ray and gpu_ray sensor types.
-/// When <output_samples> exceeds the native ray count, the plugin
-/// linearly interpolates the range/intensity arrays to produce a
-/// bigger message — useful for studying transport latency vs size.
+/// \brief Gazebo sensor plugin that publishes PointCloud2 from a 3D gpu_ray
+/// sensor.  Converts spherical (range, h_angle, v_angle) to Cartesian (x,y,z).
+/// Supports optional int16 quantization (2× compression) controlled via SDF:
+///   <quantize_pointcloud>true</quantize_pointcloud>
+///
+/// int16 quantization: xyz scaled by 1000 (1mm resolution, ±32.767m range).
 class AsyncRaySensorPlugin : public SensorPlugin
 {
 public:
   void Load(sensors::SensorPtr sensor, sdf::ElementPtr sdf) override
   {
-    // Try GpuRaySensor first, then RaySensor
     gpu_sensor_ = std::dynamic_pointer_cast<sensors::GpuRaySensor>(sensor);
     if (!gpu_sensor_) {
       ray_sensor_ = std::dynamic_pointer_cast<sensors::RaySensor>(sensor);
@@ -55,12 +59,10 @@ public:
     }
 
     sdf_ = sdf;
-    output_samples_ = 0;
-    if (sdf->HasElement("output_samples")) {
-      output_samples_ = sdf->Get<int>("output_samples");
+    if (sdf->HasElement("quantize_pointcloud")) {
+      quantize_ = sdf->Get<bool>("quantize_pointcloud");
     }
 
-    // Connect to the appropriate update event
     if (gpu_sensor_) {
       gpu_update_connection_ = gpu_sensor_->ConnectNewLaserFrame(
           std::bind(&AsyncRaySensorPlugin::OnGpuFrame, this,
@@ -87,53 +89,37 @@ public:
   }
 
 private:
-  // ---- linear interpolation: resample src (N) to dst (M) ----------------
-  static void Interpolate(
-    const std::vector<float> & src, std::vector<float> & dst)
-  {
-    int N = static_cast<int>(src.size());
-    int M = static_cast<int>(dst.size());
-    if (N == 0 || M == 0) {return;}
-    if (N == M) { dst = src; return; }
-    for (int j = 0; j < M; ++j) {
-      float t = static_cast<float>(j) * (N - 1) / (M - 1);
-      int lo = static_cast<int>(t);
-      int hi = std::min(lo + 1, N - 1);
-      float frac = t - lo;
-      dst[j] = src[lo] * (1.0f - frac) + src[hi] * frac;
-    }
-  }
-
-  // ---- get sensor properties (works for both types) ---------------------
-  int GetRayCount() const
-  {
+  // ---- sensor property accessors (both types) ----------------------------
+  int GetHRayCount() const {
     return gpu_sensor_ ? gpu_sensor_->RayCount() : ray_sensor_->RayCount();
   }
-  double GetAngleMin() const
-  {
+  int GetVRayCount() const {
+    return gpu_sensor_ ? gpu_sensor_->VerticalRayCount()
+                       : ray_sensor_->VerticalRayCount();
+  }
+  double GetHAngleMin() const {
     return gpu_sensor_ ? gpu_sensor_->AngleMin().Radian()
                        : ray_sensor_->AngleMin().Radian();
   }
-  double GetAngleMax() const
-  {
+  double GetHAngleMax() const {
     return gpu_sensor_ ? gpu_sensor_->AngleMax().Radian()
                        : ray_sensor_->AngleMax().Radian();
   }
-  double GetRangeMin() const
-  {
-    return gpu_sensor_ ? gpu_sensor_->RangeMin() : ray_sensor_->RangeMin();
+  double GetVAngleMin() const {
+    return gpu_sensor_ ? gpu_sensor_->VerticalAngleMin().Radian()
+                       : ray_sensor_->VerticalAngleMin().Radian();
   }
-  double GetRangeMax() const
-  {
+  double GetVAngleMax() const {
+    return gpu_sensor_ ? gpu_sensor_->VerticalAngleMax().Radian()
+                       : ray_sensor_->VerticalAngleMax().Radian();
+  }
+  double GetRangeMax() const {
     return gpu_sensor_ ? gpu_sensor_->RangeMax() : ray_sensor_->RangeMax();
   }
-  double GetUpdateRate() const
-  {
-    return gpu_sensor_ ? gpu_sensor_->UpdateRate()
-                       : ray_sensor_->UpdateRate();
+  double GetUpdateRate() const {
+    return gpu_sensor_ ? gpu_sensor_->UpdateRate() : ray_sensor_->UpdateRate();
   }
-  common::Time GetLastMeasurementTime() const
-  {
+  common::Time GetLastMeasurementTime() const {
     return gpu_sensor_ ? gpu_sensor_->LastMeasurementTime()
                        : ray_sensor_->LastMeasurementTime();
   }
@@ -145,8 +131,7 @@ private:
     if (sdf_->HasElement("frame_name")) {
       frame_id = sdf_->Get<std::string>("frame_name");
     }
-
-    std::string topic = "scan";
+    std::string topic = "points";
     if (sdf_->HasElement("ros")) {
       auto ros_elem = sdf_->GetElement("ros");
       if (ros_elem->HasElement("remapping")) {
@@ -159,41 +144,87 @@ private:
     }
 
     ros_node_ = gazebo_ros::Node::Get(sdf_);
-    scan_pub_ = ros_node_->create_publisher<sensor_msgs::msg::LaserScan>(
-        topic, rclcpp::QoS(10).reliable());
+    cloud_pub_ = ros_node_->create_publisher<sensor_msgs::msg::PointCloud2>(
+        topic, rclcpp::SensorDataQoS());
 
-    native_ray_count_ = GetRayCount();
-    int out_count = (output_samples_ > 0) ? output_samples_ : native_ray_count_;
+    h_samples_ = GetHRayCount();
+    v_samples_ = GetVRayCount();
+    if (v_samples_ < 1) v_samples_ = 1;
+    range_max_ = static_cast<float>(GetRangeMax());
+    int total_points = h_samples_ * v_samples_;
 
-    scan_msg_.header.frame_id = frame_id;
-    scan_msg_.angle_min = static_cast<float>(GetAngleMin());
-    scan_msg_.angle_max = static_cast<float>(GetAngleMax());
-    scan_msg_.angle_increment =
-        (out_count > 0)
-            ? static_cast<float>(
-                  (scan_msg_.angle_max - scan_msg_.angle_min) / out_count)
-            : 0.0f;
-    scan_msg_.range_min = static_cast<float>(GetRangeMin());
-    scan_msg_.range_max = static_cast<float>(GetRangeMax());
-    scan_msg_.time_increment = 0.0f;
-    double rate = GetUpdateRate();
-    scan_msg_.scan_time = (rate > 0.0) ? static_cast<float>(1.0 / rate) : 0.0f;
-    scan_msg_.ranges.resize(out_count);
-    // Publish empty intensities — saves ~50% message size.
-    // FTG controller does not use intensities.
-    scan_msg_.intensities.clear();
+    // Pre-compute sin/cos LUTs for horizontal and vertical angles
+    double h_min = GetHAngleMin(), h_max = GetHAngleMax();
+    double v_min = GetVAngleMin(), v_max = GetVAngleMax();
+    cos_h_.resize(h_samples_);
+    sin_h_.resize(h_samples_);
+    cos_v_.resize(v_samples_);
+    sin_v_.resize(v_samples_);
+    for (int h = 0; h < h_samples_; ++h) {
+      double a = (h_samples_ > 1)
+          ? h_min + h * (h_max - h_min) / (h_samples_ - 1) : h_min;
+      cos_h_[h] = static_cast<float>(std::cos(a));
+      sin_h_[h] = static_cast<float>(std::sin(a));
+    }
+    for (int v = 0; v < v_samples_; ++v) {
+      double a = (v_samples_ > 1)
+          ? v_min + v * (v_max - v_min) / (v_samples_ - 1) : v_min;
+      cos_v_[v] = static_cast<float>(std::cos(a));
+      sin_v_[v] = static_cast<float>(std::sin(a));
+    }
 
-    native_ranges_.resize(native_ray_count_);
+    // Set up PointCloud2 message template
+    cloud_msg_.header.frame_id = frame_id;
+    cloud_msg_.height = 1;
+    cloud_msg_.width = total_points;
+    cloud_msg_.is_bigendian = false;
+    cloud_msg_.is_dense = true;
+
+    using PF = sensor_msgs::msg::PointField;
+    if (quantize_) {
+      // int16: x(2) y(2) z(2) intensity(2) = 8 bytes/point
+      cloud_msg_.point_step = 8;
+      cloud_msg_.fields = {
+        make_field("x",         0, PF::INT16, 1),
+        make_field("y",         2, PF::INT16, 1),
+        make_field("z",         4, PF::INT16, 1),
+        make_field("intensity", 6, PF::INT16, 1),
+      };
+    } else {
+      // float32: x(4) y(4) z(4) intensity(4) = 16 bytes/point
+      cloud_msg_.point_step = 16;
+      cloud_msg_.fields = {
+        make_field("x",         0,  PF::FLOAT32, 1),
+        make_field("y",         4,  PF::FLOAT32, 1),
+        make_field("z",         8,  PF::FLOAT32, 1),
+        make_field("intensity", 12, PF::FLOAT32, 1),
+      };
+    }
+    cloud_msg_.row_step = cloud_msg_.point_step * cloud_msg_.width;
+    cloud_msg_.data.resize(cloud_msg_.row_step);
 
     publish_running_ = true;
     publish_thread_ = std::thread(&AsyncRaySensorPlugin::PublishLoop, this);
 
-    int msg_kb = (48 + out_count * 4) / 1024;
-    gzmsg << "AsyncRaySensorPlugin: native=" << native_ray_count_
-          << " output=" << out_count << " (~" << msg_kb << " KB)"
-          << " rate=" << rate << " Hz"
+    int msg_kb = static_cast<int>(cloud_msg_.data.size()) / 1024;
+    gzmsg << "AsyncRaySensorPlugin: " << h_samples_ << "x" << v_samples_
+          << " = " << total_points << " points"
+          << (quantize_ ? " [int16 quantized]" : " [float32]")
+          << " (~" << msg_kb << " KB)"
+          << " rate=" << GetUpdateRate() << " Hz"
           << " topic=" << ros_node_->get_namespace() << "/" << topic
           << "\n";
+  }
+
+  static sensor_msgs::msg::PointField make_field(
+      const std::string & name, uint32_t offset, uint8_t datatype, uint32_t count)
+  {
+    sensor_msgs::msg::PointField f;
+    f.name = name;
+    f.offset = offset;
+    f.datatype = datatype;
+    f.count = count;
+    return f;
   }
 
   // ---- GpuRaySensor frame callback --------------------------------------
@@ -203,55 +234,84 @@ private:
   {
     if (!ros_node_) { InitRos(); }
 
-    // gpu_ray packs [range, intensity, ...] per pixel, 3 floats each
-    int count = std::min(static_cast<int>(_width * _height), native_ray_count_);
-    for (int i = 0; i < count; ++i) {
-      native_ranges_[i] = _data[i * 3];
-      // Clamp inf/nan
-      if (std::isinf(native_ranges_[i]) || std::isnan(native_ranges_[i])) {
-        native_ranges_[i] = scan_msg_.range_max;
-      }
-    }
-
-    FillAndNotify();
-  }
-
-  // ---- RaySensor update callback ----------------------------------------
-  void OnRayUpdate()
-  {
-    if (!ros_node_) { InitRos(); }
-
-    for (int i = 0; i < native_ray_count_; ++i) {
-      native_ranges_[i] = static_cast<float>(ray_sensor_->Range(i));
-    }
-
-    FillAndNotify();
-  }
-
-  // ---- common: interpolate + notify publish thread ----------------------
-  void FillAndNotify()
-  {
     std::lock_guard<std::mutex> lock(data_mutex_);
+    uint8_t * out = cloud_msg_.data.data();
+    int total = static_cast<int>(_width * _height);
 
-    if (output_samples_ > 0 && output_samples_ != native_ray_count_) {
-      Interpolate(native_ranges_, scan_msg_.ranges);
+    // gpu_ray packs [range, intensity, unused] per pixel, 3 floats each
+    // pixel layout: row-major, pixel(v, h) = _data[(v * _width + h) * 3]
+    if (quantize_) {
+      // int16 quantization: scale=1000 → 1mm resolution, ±32.767m
+      constexpr float SCALE = 1000.0f;
+      for (int v = 0; v < v_samples_; ++v) {
+        float cv = cos_v_[v], sv = sin_v_[v];
+        for (int h = 0; h < h_samples_; ++h) {
+          int idx = v * h_samples_ + h;
+          if (idx >= total) break;
+          float range = _data[idx * 3];
+          float intensity = _data[idx * 3 + 1];
+          if (std::isinf(range) || std::isnan(range)) range = range_max_;
+
+          float x = range * cv * cos_h_[h];
+          float y = range * cv * sin_h_[h];
+          float z = range * sv;
+
+          int16_t qx = static_cast<int16_t>(std::clamp(x * SCALE, -32767.0f, 32767.0f));
+          int16_t qy = static_cast<int16_t>(std::clamp(y * SCALE, -32767.0f, 32767.0f));
+          int16_t qz = static_cast<int16_t>(std::clamp(z * SCALE, -32767.0f, 32767.0f));
+          int16_t qi = static_cast<int16_t>(std::clamp(intensity * SCALE, -32767.0f, 32767.0f));
+
+          int off = idx * 8;
+          std::memcpy(out + off,     &qx, 2);
+          std::memcpy(out + off + 2, &qy, 2);
+          std::memcpy(out + off + 4, &qz, 2);
+          std::memcpy(out + off + 6, &qi, 2);
+        }
+      }
     } else {
-      for (int i = 0; i < native_ray_count_; ++i) {
-        scan_msg_.ranges[i] = native_ranges_[i];
+      // float32: 16 bytes/point
+      for (int v = 0; v < v_samples_; ++v) {
+        float cv = cos_v_[v], sv = sin_v_[v];
+        for (int h = 0; h < h_samples_; ++h) {
+          int idx = v * h_samples_ + h;
+          if (idx >= total) break;
+          float range = _data[idx * 3];
+          float intensity = _data[idx * 3 + 1];
+          if (std::isinf(range) || std::isnan(range)) range = range_max_;
+
+          float x = range * cv * cos_h_[h];
+          float y = range * cv * sin_h_[h];
+          float z = range * sv;
+
+          int off = idx * 16;
+          std::memcpy(out + off,      &x, 4);
+          std::memcpy(out + off + 4,  &y, 4);
+          std::memcpy(out + off + 8,  &z, 4);
+          std::memcpy(out + off + 12, &intensity, 4);
+        }
       }
     }
 
     auto sim_time = GetLastMeasurementTime();
-    scan_msg_.header.stamp.sec = sim_time.sec;
-    scan_msg_.header.stamp.nanosec = sim_time.nsec;
+    cloud_msg_.header.stamp.sec = sim_time.sec;
+    cloud_msg_.header.stamp.nanosec = sim_time.nsec;
     new_data_ready_ = true;
     publish_cv_.notify_one();
+  }
+
+  // ---- RaySensor update callback (2D fallback) --------------------------
+  void OnRayUpdate()
+  {
+    if (!ros_node_) { InitRos(); }
+    // Not implemented for 3D — use gpu_ray sensor
+    gzwarn << "AsyncRaySensorPlugin: OnRayUpdate not supported for "
+           << "PointCloud2 output. Use gpu_ray sensor type.\n";
   }
 
   // ---- background publish thread ----------------------------------------
   void PublishLoop()
   {
-    sensor_msgs::msg::LaserScan local_msg;
+    sensor_msgs::msg::PointCloud2 local_msg;
     while (publish_running_) {
       {
         std::unique_lock<std::mutex> lock(data_mutex_);
@@ -259,10 +319,10 @@ private:
           return new_data_ready_ || !publish_running_;
         });
         if (!publish_running_) { break; }
-        local_msg = scan_msg_;
+        local_msg = cloud_msg_;
         new_data_ready_ = false;
       }
-      scan_pub_->publish(local_msg);
+      cloud_pub_->publish(local_msg);
     }
   }
 
@@ -274,9 +334,9 @@ private:
   event::ConnectionPtr ray_update_connection_;
 
   gazebo_ros::Node::SharedPtr ros_node_;
-  rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr scan_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_pub_;
 
-  sensor_msgs::msg::LaserScan scan_msg_;
+  sensor_msgs::msg::PointCloud2 cloud_msg_;
   std::mutex data_mutex_;
   std::condition_variable publish_cv_;
   std::atomic<bool> new_data_ready_{false};
@@ -284,9 +344,13 @@ private:
   std::thread publish_thread_;
   std::atomic<bool> publish_running_{false};
 
-  int output_samples_ = 0;
-  int native_ray_count_ = 0;
-  std::vector<float> native_ranges_;
+  bool quantize_ = false;
+  int h_samples_ = 0;
+  int v_samples_ = 0;
+  float range_max_ = 30.0f;
+
+  // Pre-computed trig LUTs
+  std::vector<float> cos_h_, sin_h_, cos_v_, sin_v_;
 };
 
 GZ_REGISTER_SENSOR_PLUGIN(AsyncRaySensorPlugin)

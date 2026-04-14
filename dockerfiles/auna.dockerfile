@@ -207,14 +207,18 @@ RUN mkdir -p /home/ubuntu/workspace/packages/src && \
     fi \
     && sudo rm -rf /tmp/packages
 
+# Cache-buster: change this arg to force rebuild (e.g., pass --build-arg CACHE_BUST=$(date +%s))
+ARG CACHE_BUST=0
+
 # Fix ownership and build
 RUN sudo chown -R ubuntu:ubuntu /home/ubuntu/workspace \
+    && echo "Cache bust: ${CACHE_BUST}" \
     && if [ -n "${PACKAGE_NAMES}" ] && [ "$(find /home/ubuntu/workspace/packages/src -name "package.xml" -type f 2>/dev/null | wc -l)" -gt 0 ]; then \
     echo "Building packages..."; \
     cd /home/ubuntu/workspace/packages && \
     bash -c "source /opt/ros/\${ROS_DISTRO}/setup.bash && \
     source /home/ubuntu/tracing/install/setup.bash 2>/dev/null || true && \
-    colcon build --symlink-install --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release"; \
+    colcon build --symlink-install --cmake-clean-cache --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release"; \
     else \
     echo "No packages to build, skipping build step"; \
     fi

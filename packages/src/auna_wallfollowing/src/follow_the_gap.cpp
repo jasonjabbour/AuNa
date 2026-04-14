@@ -1,5 +1,6 @@
 #include "auna_wallfollowing/follow_the_gap.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -44,7 +45,7 @@ FollowTheGap::FollowTheGap()
   scan_opts.callback_group = scan_cb_group_;
 
   scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
-    scan_topic_, 10,
+    scan_topic_, rclcpp::SensorDataQoS(),
     std::bind(&FollowTheGap::scan_callback, this, std::placeholders::_1),
     scan_opts);
 
@@ -64,6 +65,7 @@ FollowTheGap::FollowTheGap()
 void FollowTheGap::scan_callback(
   const sensor_msgs::msg::LaserScan::ConstSharedPtr scan_msg)
 {
+  RCLCPP_INFO_ONCE(this->get_logger(), "scan_callback: first scan received, ranges=%zu", scan_msg->ranges.size());
   std::lock_guard<std::mutex> lock(scan_mutex_);
   latest_scan_ = scan_msg;
 }
@@ -80,6 +82,8 @@ void FollowTheGap::control_loop()
   }
 
   double target_angle = find_target_angle(scan);
+  RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+    "control_loop: target_angle=%.3f, ranges=%zu", target_angle, scan->ranges.size());
 
   // Pure Pursuit steering
   double steering = pure_pursuit_steering(target_angle, max_speed_);

@@ -458,18 +458,24 @@
     </plugin>
   </gazebo>
 
-  <!-- Laser Sensor -->
+  <!-- 3D LiDAR Sensor (128-channel, PointCloud2 output) -->
   <gazebo reference="laser">
-    <sensor type="gpu_ray" name="laser">
+    <sensor type="gpu_ray" name="lidar3d">
       <visualize>0</visualize>
       <ray>
         <scan>
           <horizontal>
-            <samples>16000</samples>
+            <samples>2048</samples>
             <resolution>1</resolution>
             <min_angle>-2.35619</min_angle>
             <max_angle>2.35619</max_angle>
           </horizontal>
+          <vertical>
+            <samples>64</samples>
+            <resolution>1</resolution>
+            <min_angle>-0.4363</min_angle>
+            <max_angle>0.2618</max_angle>
+          </vertical>
         </scan>
         <range>
           <min>0.2</min>
@@ -482,12 +488,12 @@
           <stddev>0.01</stddev>
         </noise>
       </ray>
-      <update_rate>20</update_rate>
-      <plugin name="laser" filename="libasync_ray_sensor_plugin.so">
+      <update_rate>10</update_rate>
+      <plugin name="lidar3d" filename="libasync_ray_sensor_plugin.so">
         <frame_name>laser</frame_name>
-        <output_samples>5242880</output_samples>
+        <quantize_pointcloud>true</quantize_pointcloud>
         <ros>
-          <remapping>~/out:=scan</remapping>
+          <remapping>~/out:=points</remapping>
         </ros>
       </plugin>
     </sensor>
