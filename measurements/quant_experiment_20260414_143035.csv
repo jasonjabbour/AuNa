@@ -1,0 +1,8 @@
+============================================================
+PointCloud2 Quantization Experiment — Tue 14 Apr 2026 02:30:35 PM EDT
+  Modes: fp32 int16
+  Speeds: 4.0 4.5 5.0 5.5 6.0 m/s
+  Trials per setting: 3
+  Lap timeout: 200s wall
+============================================================
+mode,max_speed,wire_mb,trial,lap_completed,lap_time_s,distance_m,avg_speed_ms,collisions,status

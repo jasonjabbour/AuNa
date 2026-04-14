@@ -1,0 +1,41 @@
+============================================================
+PointCloud2 Quantization Experiment — Tue 14 Apr 2026 04:44:06 PM EDT
+  Modes: fp32 int16
+  Speeds: 5.5 6.0 6.5 m/s
+  Trials per setting: 3
+  Lap timeout: 200s wall
+============================================================
+mode,max_speed,wire_mb,trial,lap_completed,lap_time_s,distance_m,avg_speed_ms,collisions,status
+fp32,5.5,8.0,1,True,46.23,109.89,2.377,0,PASS
+fp32,5.5,8.0,2,True,47.21,110.2,2.334,0,PASS
+fp32,5.5,8.0,3,True,46.01,109.85,2.387,0,PASS
+fp32,6.0,8.0,1,False,None,0.0,,0,DNF
+fp32,6.0,8.0,2,False,None,0.0,,0,DNF
+fp32,6.0,8.0,3,True,48.32,110.95,2.296,0,PASS
+fp32,6.5,8.0,1,False,None,0.0,,0,DNF
+fp32,6.5,8.0,2,False,None,0.0,,0,DNF
+fp32,6.5,8.0,3,False,None,0.0,,0,DNF
+int16,5.5,4.0,1,True,45.81,109.68,2.394,0,PASS
+int16,5.5,4.0,2,True,46.1,109.5,2.375,0,PASS
+int16,5.5,4.0,3,True,47.53,110.3,2.320,0,PASS
+int16,6.0,4.0,1,True,48.24,111.1,2.303,0,PASS
+int16,6.0,4.0,2,True,47.94,110.72,2.309,0,PASS
+int16,6.0,4.0,3,True,46.12,110.12,2.387,0,PASS
+int16,6.5,4.0,1,False,None,0.0,,0,DNF
+int16,6.5,4.0,2,False,None,0.0,,0,DNF
+int16,6.5,4.0,3,False,None,0.0,,0,DNF
+
+============================================================
+  EXPERIMENT SUMMARY (averages over 3 trials)
+============================================================
+Mode      MaxSpeed    Wire(MB)    AvgLapTime(s)   AvgSpeed(m/s)   AvgCollis   Pass/Tot
+------    --------    --------    ------------    ------------    --------    ------- 
+fp32      5.5m/s      2.0         46.48           2.366           0           3/3     
+fp32      6.0m/s      2.0         48.32           2.296           0           1/3     
+fp32      6.5m/s      2.0         N/A             N/A             N/A         0/3     
+int16     5.5m/s      1.0         46.48           2.363           0           3/3     
+int16     6.0m/s      1.0         47.43           2.333           0           3/3     
+int16     6.5m/s      1.0         N/A             N/A             N/A         0/3     
+
+Results: /home/jeffreyma/AuNa/measurements/quant_experiment_20260414_164406.csv
+============================================================

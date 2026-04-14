@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <functional>
 #include <algorithm>
+#include <chrono>
 
 namespace gazebo
 {
@@ -160,17 +161,30 @@ private:
     sin_h_.resize(h_samples_);
     cos_v_.resize(v_samples_);
     sin_v_.resize(v_samples_);
+    constexpr float SCALE = 1000.0f;
+    if (quantize_) {
+      cos_h_scaled_.resize(h_samples_);
+      sin_h_scaled_.resize(h_samples_);
+      sin_v_scaled_.resize(v_samples_);
+    }
     for (int h = 0; h < h_samples_; ++h) {
       double a = (h_samples_ > 1)
           ? h_min + h * (h_max - h_min) / (h_samples_ - 1) : h_min;
       cos_h_[h] = static_cast<float>(std::cos(a));
       sin_h_[h] = static_cast<float>(std::sin(a));
+      if (quantize_) {
+        cos_h_scaled_[h] = cos_h_[h] * SCALE;
+        sin_h_scaled_[h] = sin_h_[h] * SCALE;
+      }
     }
     for (int v = 0; v < v_samples_; ++v) {
       double a = (v_samples_ > 1)
           ? v_min + v * (v_max - v_min) / (v_samples_ - 1) : v_min;
       cos_v_[v] = static_cast<float>(std::cos(a));
       sin_v_[v] = static_cast<float>(std::sin(a));
+      if (quantize_) {
+        sin_v_scaled_[v] = sin_v_[v] * SCALE;
+      }
     }
 
     // Set up PointCloud2 message template
@@ -240,11 +254,14 @@ private:
 
     // gpu_ray packs [range, intensity, unused] per pixel, 3 floats each
     // pixel layout: row-major, pixel(v, h) = _data[(v * _width + h) * 3]
+    auto t_conv_start = std::chrono::high_resolution_clock::now();
     if (quantize_) {
       // int16 quantization: scale=1000 → 1mm resolution, ±32.767m
+      // SCALE is pre-multiplied into cos_h_scaled_/sin_h_scaled_/sin_v_scaled_
+      // clamp removed: max |x*1000| = 30m*1000 = 30000 < 32767
       constexpr float SCALE = 1000.0f;
       for (int v = 0; v < v_samples_; ++v) {
-        float cv = cos_v_[v], sv = sin_v_[v];
+        float cv = cos_v_[v], sv_s = sin_v_scaled_[v];
         for (int h = 0; h < h_samples_; ++h) {
           int idx = v * h_samples_ + h;
           if (idx >= total) break;
@@ -252,14 +269,11 @@ private:
           float intensity = _data[idx * 3 + 1];
           if (std::isinf(range) || std::isnan(range)) range = range_max_;
 
-          float x = range * cv * cos_h_[h];
-          float y = range * cv * sin_h_[h];
-          float z = range * sv;
-
-          int16_t qx = static_cast<int16_t>(std::clamp(x * SCALE, -32767.0f, 32767.0f));
-          int16_t qy = static_cast<int16_t>(std::clamp(y * SCALE, -32767.0f, 32767.0f));
-          int16_t qz = static_cast<int16_t>(std::clamp(z * SCALE, -32767.0f, 32767.0f));
-          int16_t qi = static_cast<int16_t>(std::clamp(intensity * SCALE, -32767.0f, 32767.0f));
+          float rcv = range * cv;
+          int16_t qx = static_cast<int16_t>(rcv * cos_h_scaled_[h]);
+          int16_t qy = static_cast<int16_t>(rcv * sin_h_scaled_[h]);
+          int16_t qz = static_cast<int16_t>(range * sv_s);
+          int16_t qi = static_cast<int16_t>(intensity * SCALE);
 
           int off = idx * 8;
           std::memcpy(out + off,     &qx, 2);
@@ -292,11 +306,19 @@ private:
       }
     }
 
+    auto t_conv_end = std::chrono::high_resolution_clock::now();
+    auto convert_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        t_conv_end - t_conv_start).count();
+
     auto sim_time = GetLastMeasurementTime();
     cloud_msg_.header.stamp.sec = sim_time.sec;
     cloud_msg_.header.stamp.nanosec = sim_time.nsec;
     new_data_ready_ = true;
     publish_cv_.notify_one();
+
+    RCLCPP_INFO(ros_node_->get_logger(),
+        "[PROFILE] mode=%s convert_us=%ld payload_bytes=%zu",
+        quantize_ ? "int16" : "fp32", convert_us, cloud_msg_.data.size());
   }
 
   // ---- RaySensor update callback (2D fallback) --------------------------
@@ -351,6 +373,8 @@ private:
 
   // Pre-computed trig LUTs
   std::vector<float> cos_h_, sin_h_, cos_v_, sin_v_;
+  // Pre-scaled LUTs for int16 quantization (trig * 1000)
+  std::vector<float> cos_h_scaled_, sin_h_scaled_, sin_v_scaled_;
 };
 
 GZ_REGISTER_SENSOR_PLUGIN(AsyncRaySensorPlugin)

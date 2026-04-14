@@ -1,0 +1,25 @@
+============================================================
+PointCloud2 Quantization Experiment — Tue 14 Apr 2026 02:18:07 PM EDT
+  Modes: fp32 int16
+  Speeds: 3.0 m/s
+  Trials per setting: 3
+  Lap timeout: 200s wall
+============================================================
+mode,max_speed,wire_mb,trial,lap_completed,lap_time_s,distance_m,avg_speed_ms,collisions,status
+fp32,3.0,2.0,1,True,54.65,107.66,1.969,0,PASS
+fp32,3.0,2.0,2,False,,,,,DNF
+fp32,3.0,2.0,3,True,54.61,107.59,1.970,0,PASS
+int16,3.0,1.0,1,True,54.43,107.48,1.974,0,PASS
+int16,3.0,1.0,2,True,54.38,107.39,1.974,0,PASS
+int16,3.0,1.0,3,True,54.32,107.33,1.975,0,PASS
+
+============================================================
+  EXPERIMENT SUMMARY (averages over 3 trials)
+============================================================
+Mode      MaxSpeed    Wire(MB)    AvgLapTime(s)   AvgSpeed(m/s)   AvgCollis   Pass/Tot
+------    --------    --------    ------------    ------------    --------    ------- 
+fp32      3.0m/s      2.0         54.63           1.969           0           2/3     
+int16     3.0m/s      1.0         54.37           1.974           0           3/3     
+
+Results: /home/jeffreyma/AuNa/measurements/quant_experiment_20260414_141807.csv
+============================================================
