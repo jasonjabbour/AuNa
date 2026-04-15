@@ -13,8 +13,8 @@ TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 CSV="$RESULTS_DIR/quant_experiment_${TIMESTAMP}.csv"
 
 # Experiment parameters
-MODES=("fp32" "int16")
-SPEEDS=(5.5 6.0 6.5)
+MODES=("int8")
+SPEEDS=(3.0 4.0 5.0)
 TRIALS=3
 STARTUP_WAIT=40    # seconds wall for gazebo + spawn + nav2
 LAP_TIMEOUT=200    # seconds wall for lap measurement timeout
@@ -33,7 +33,9 @@ cp "$YAML" "${YAML}.experiment_bak"
 configure() {
   local mode=$1 speed=$2
   if [ "$mode" = "int16" ]; then
-    sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>true</quantize_pointcloud>|' "$URDF"
+    sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>int16</quantize_pointcloud>|' "$URDF"
+  elif [ "$mode" = "int8" ]; then
+    sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>int8</quantize_pointcloud>|' "$URDF"
   else
     sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>false</quantize_pointcloud>|' "$URDF"
   fi
@@ -49,6 +51,8 @@ run_trial() {
   n_points=$(( h_samples * v_samples ))
   if [ "$mode" = "int16" ]; then
     wire_mb=$(echo "scale=1; $n_points * 8 / 1048576" | bc)
+  elif [ "$mode" = "int8" ]; then
+    wire_mb=$(echo "scale=1; $n_points * 4 / 1048576" | bc)
   else
     wire_mb=$(echo "scale=1; $n_points * 16 / 1048576" | bc)
   fi

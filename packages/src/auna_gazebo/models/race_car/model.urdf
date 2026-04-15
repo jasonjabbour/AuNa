@@ -465,13 +465,13 @@
       <ray>
         <scan>
           <horizontal>
-            <samples>4096</samples>
+            <samples>2048</samples>
             <resolution>1</resolution>
             <min_angle>-2.35619</min_angle>
             <max_angle>2.35619</max_angle>
           </horizontal>
           <vertical>
-            <samples>128</samples>
+            <samples>16</samples>
             <resolution>1</resolution>
             <min_angle>-0.4363</min_angle>
             <max_angle>0.2618</max_angle>
@@ -491,7 +491,7 @@
       <update_rate>10</update_rate>
       <plugin name="lidar3d" filename="libasync_ray_sensor_plugin.so">
         <frame_name>laser</frame_name>
-        <quantize_pointcloud>false</quantize_pointcloud>
+        <quantize_pointcloud>int16</quantize_pointcloud>
         <ros>
           <remapping>~/out:=points</remapping>
         </ros>

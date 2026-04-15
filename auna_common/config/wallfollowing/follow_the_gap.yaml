@@ -6,7 +6,7 @@
     min_gap_size: 5              # minimum consecutive rays to count as a gap
 
     # Speed control
-    max_speed: 4.0
+    max_speed: 5.0
     min_speed: 2.2
 
     # Pure Pursuit geometry

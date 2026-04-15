@@ -43,7 +43,10 @@ namespace gazebo
 /// Supports optional int16 quantization (2× compression) controlled via SDF:
 ///   <quantize_pointcloud>true</quantize_pointcloud>
 ///
-/// int16 quantization: xyz scaled by 1000 (1mm resolution, ±32.767m range).
+/// Supports optional quantization controlled via SDF:
+///   <quantize_pointcloud>int16</quantize_pointcloud>  (1mm res, ±32.767m, 8B/pt)
+///   <quantize_pointcloud>int8</quantize_pointcloud>   (250mm res, ±31.75m, 4B/pt)
+///   <quantize_pointcloud>false</quantize_pointcloud>  (float32, 16B/pt)
 class AsyncRaySensorPlugin : public SensorPlugin
 {
 public:
@@ -61,7 +64,14 @@ public:
 
     sdf_ = sdf;
     if (sdf->HasElement("quantize_pointcloud")) {
-      quantize_ = sdf->Get<bool>("quantize_pointcloud");
+      std::string qval = sdf->Get<std::string>("quantize_pointcloud");
+      if (qval == "int16" || qval == "true") {
+        quant_mode_ = QUANT_INT16;
+      } else if (qval == "int8") {
+        quant_mode_ = QUANT_INT8;
+      } else {
+        quant_mode_ = QUANT_NONE;
+      }
     }
 
     if (gpu_sensor_) {
@@ -161,8 +171,14 @@ private:
     sin_h_.resize(h_samples_);
     cos_v_.resize(v_samples_);
     sin_v_.resize(v_samples_);
-    constexpr float SCALE = 1000.0f;
-    if (quantize_) {
+    // Determine scale factor for quantization
+    if (quant_mode_ == QUANT_INT16) {
+      quant_scale_ = 1000.0f;  // 1mm resolution
+    } else if (quant_mode_ == QUANT_INT8) {
+      quant_scale_ = 4.0f;     // 250mm resolution
+    }
+
+    if (quant_mode_ != QUANT_NONE) {
       cos_h_scaled_.resize(h_samples_);
       sin_h_scaled_.resize(h_samples_);
       sin_v_scaled_.resize(v_samples_);
@@ -172,9 +188,9 @@ private:
           ? h_min + h * (h_max - h_min) / (h_samples_ - 1) : h_min;
       cos_h_[h] = static_cast<float>(std::cos(a));
       sin_h_[h] = static_cast<float>(std::sin(a));
-      if (quantize_) {
-        cos_h_scaled_[h] = cos_h_[h] * SCALE;
-        sin_h_scaled_[h] = sin_h_[h] * SCALE;
+      if (quant_mode_ != QUANT_NONE) {
+        cos_h_scaled_[h] = cos_h_[h] * quant_scale_;
+        sin_h_scaled_[h] = sin_h_[h] * quant_scale_;
       }
     }
     for (int v = 0; v < v_samples_; ++v) {
@@ -182,8 +198,8 @@ private:
           ? v_min + v * (v_max - v_min) / (v_samples_ - 1) : v_min;
       cos_v_[v] = static_cast<float>(std::cos(a));
       sin_v_[v] = static_cast<float>(std::sin(a));
-      if (quantize_) {
-        sin_v_scaled_[v] = sin_v_[v] * SCALE;
+      if (quant_mode_ != QUANT_NONE) {
+        sin_v_scaled_[v] = sin_v_[v] * quant_scale_;
       }
     }
 
@@ -195,7 +211,7 @@ private:
     cloud_msg_.is_dense = true;
 
     using PF = sensor_msgs::msg::PointField;
-    if (quantize_) {
+    if (quant_mode_ == QUANT_INT16) {
       // int16: x(2) y(2) z(2) intensity(2) = 8 bytes/point
       cloud_msg_.point_step = 8;
       cloud_msg_.fields = {
@@ -203,6 +219,15 @@ private:
         make_field("y",         2, PF::INT16, 1),
         make_field("z",         4, PF::INT16, 1),
         make_field("intensity", 6, PF::INT16, 1),
+      };
+    } else if (quant_mode_ == QUANT_INT8) {
+      // int8: x(1) y(1) z(1) intensity(1) = 4 bytes/point
+      cloud_msg_.point_step = 4;
+      cloud_msg_.fields = {
+        make_field("x",         0, PF::INT8, 1),
+        make_field("y",         1, PF::INT8, 1),
+        make_field("z",         2, PF::INT8, 1),
+        make_field("intensity", 3, PF::INT8, 1),
       };
     } else {
       // float32: x(4) y(4) z(4) intensity(4) = 16 bytes/point
@@ -223,7 +248,8 @@ private:
     int msg_kb = static_cast<int>(cloud_msg_.data.size()) / 1024;
     gzmsg << "AsyncRaySensorPlugin: " << h_samples_ << "x" << v_samples_
           << " = " << total_points << " points"
-          << (quantize_ ? " [int16 quantized]" : " [float32]")
+          << (quant_mode_ == QUANT_INT16 ? " [int16]"
+              : quant_mode_ == QUANT_INT8 ? " [int8]" : " [float32]")
           << " (~" << msg_kb << " KB)"
           << " rate=" << GetUpdateRate() << " Hz"
           << " topic=" << ros_node_->get_namespace() << "/" << topic
@@ -255,11 +281,8 @@ private:
     // gpu_ray packs [range, intensity, unused] per pixel, 3 floats each
     // pixel layout: row-major, pixel(v, h) = _data[(v * _width + h) * 3]
     auto t_conv_start = std::chrono::high_resolution_clock::now();
-    if (quantize_) {
-      // int16 quantization: scale=1000 → 1mm resolution, ±32.767m
-      // SCALE is pre-multiplied into cos_h_scaled_/sin_h_scaled_/sin_v_scaled_
-      // clamp removed: max |x*1000| = 30m*1000 = 30000 < 32767
-      constexpr float SCALE = 1000.0f;
+    if (quant_mode_ == QUANT_INT16) {
+      // int16: SCALE pre-multiplied into LUTs, no clamp needed
       for (int v = 0; v < v_samples_; ++v) {
         float cv = cos_v_[v], sv_s = sin_v_scaled_[v];
         for (int h = 0; h < h_samples_; ++h) {
@@ -273,13 +296,37 @@ private:
           int16_t qx = static_cast<int16_t>(rcv * cos_h_scaled_[h]);
           int16_t qy = static_cast<int16_t>(rcv * sin_h_scaled_[h]);
           int16_t qz = static_cast<int16_t>(range * sv_s);
-          int16_t qi = static_cast<int16_t>(intensity * SCALE);
+          int16_t qi = static_cast<int16_t>(intensity * quant_scale_);
 
           int off = idx * 8;
           std::memcpy(out + off,     &qx, 2);
           std::memcpy(out + off + 2, &qy, 2);
           std::memcpy(out + off + 4, &qz, 2);
           std::memcpy(out + off + 6, &qi, 2);
+        }
+      }
+    } else if (quant_mode_ == QUANT_INT8) {
+      // int8: SCALE=4 pre-multiplied into LUTs, no clamp (30*4=120 < 127)
+      for (int v = 0; v < v_samples_; ++v) {
+        float cv = cos_v_[v], sv_s = sin_v_scaled_[v];
+        for (int h = 0; h < h_samples_; ++h) {
+          int idx = v * h_samples_ + h;
+          if (idx >= total) break;
+          float range = _data[idx * 3];
+          float intensity = _data[idx * 3 + 1];
+          if (std::isinf(range) || std::isnan(range)) range = range_max_;
+
+          float rcv = range * cv;
+          int8_t qx = static_cast<int8_t>(rcv * cos_h_scaled_[h]);
+          int8_t qy = static_cast<int8_t>(rcv * sin_h_scaled_[h]);
+          int8_t qz = static_cast<int8_t>(range * sv_s);
+          int8_t qi = static_cast<int8_t>(intensity * quant_scale_);
+
+          int off = idx * 4;
+          out[off]     = static_cast<uint8_t>(qx);
+          out[off + 1] = static_cast<uint8_t>(qy);
+          out[off + 2] = static_cast<uint8_t>(qz);
+          out[off + 3] = static_cast<uint8_t>(qi);
         }
       }
     } else {
@@ -310,15 +357,20 @@ private:
     auto convert_us = std::chrono::duration_cast<std::chrono::microseconds>(
         t_conv_end - t_conv_start).count();
 
-    auto sim_time = GetLastMeasurementTime();
-    cloud_msg_.header.stamp.sec = sim_time.sec;
-    cloud_msg_.header.stamp.nanosec = sim_time.nsec;
+    // Encode monotonic wall time in header stamp for cross-process profiling.
+    // Python nodes use time.monotonic_ns() which reads the same CLOCK_MONOTONIC.
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    cloud_msg_.header.stamp.sec = static_cast<int32_t>(ts.tv_sec);
+    cloud_msg_.header.stamp.nanosec = static_cast<uint32_t>(ts.tv_nsec);
     new_data_ready_ = true;
     publish_cv_.notify_one();
 
+    const char * mode_str = quant_mode_ == QUANT_INT16 ? "int16"
+                          : quant_mode_ == QUANT_INT8  ? "int8" : "fp32";
     RCLCPP_INFO(ros_node_->get_logger(),
         "[PROFILE] mode=%s convert_us=%ld payload_bytes=%zu",
-        quantize_ ? "int16" : "fp32", convert_us, cloud_msg_.data.size());
+        mode_str, convert_us, cloud_msg_.data.size());
   }
 
   // ---- RaySensor update callback (2D fallback) --------------------------
@@ -366,14 +418,16 @@ private:
   std::thread publish_thread_;
   std::atomic<bool> publish_running_{false};
 
-  bool quantize_ = false;
+  enum QuantMode { QUANT_NONE = 0, QUANT_INT16, QUANT_INT8 };
+  QuantMode quant_mode_ = QUANT_NONE;
+  float quant_scale_ = 0.0f;
   int h_samples_ = 0;
   int v_samples_ = 0;
   float range_max_ = 30.0f;
 
   // Pre-computed trig LUTs
   std::vector<float> cos_h_, sin_h_, cos_v_, sin_v_;
-  // Pre-scaled LUTs for int16 quantization (trig * 1000)
+  // Pre-scaled LUTs for quantization (trig * quant_scale_)
   std::vector<float> cos_h_scaled_, sin_h_scaled_, sin_v_scaled_;
 };
 

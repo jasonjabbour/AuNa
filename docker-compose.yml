@@ -558,6 +558,93 @@ services:
     profiles: ["sim_robot3", "sim_scenario", "platooning"]
 
   #==============================================================================
+  # PYTHON PIPELINE SERVICES
+  # Pure-Python (rclpy) replacements for the C++ sensor→control pipeline.
+  # Usage:
+  #   docker compose --profile sim --profile py_robot1 up
+  #   (uses Gazebo + spawn + localization from sim/sim_robot1 profiles,
+  #    but runs the sensor→FTG→mux pipeline in Python)
+  #==============================================================================
+  pointcloud_to_laserscan_py:
+    <<: *package-base
+    build:
+      <<: *build-auna
+      args:
+        <<: *build-args
+        PACKAGE_NAMES: ${WALLFOLLOWING_PACKAGES}
+    image: wallfollowing:latest
+    container_name: pointcloud_to_laserscan_py
+    command: ["python3", "/home/ubuntu/workspace/scripts/pointcloud_to_laserscan_node.py"]
+    profiles: ["py_pipeline"]
+
+  pointcloud_to_laserscan_py_robot1:
+    extends: pointcloud_to_laserscan_py
+    container_name: pointcloud_to_laserscan_py_robot1
+    environment:
+      - ROBOT_INDEX=1
+    profiles: ["py_robot1"]
+
+  laser_filter_py:
+    <<: *package-base
+    build:
+      <<: *build-auna
+      args:
+        <<: *build-args
+        PACKAGE_NAMES: ${WALLFOLLOWING_PACKAGES}
+    image: wallfollowing:latest
+    container_name: laser_filter_py
+    command: ["python3", "/home/ubuntu/workspace/scripts/laser_filter_node.py"]
+    profiles: ["py_pipeline"]
+
+  laser_filter_py_robot1:
+    extends: laser_filter_py
+    container_name: laser_filter_py_robot1
+    environment:
+      - ROBOT_INDEX=1
+    profiles: ["py_robot1"]
+
+  follow_the_gap_py:
+    <<: *package-base
+    build:
+      <<: *build-auna
+      args:
+        <<: *build-args
+        PACKAGE_NAMES: ${WALLFOLLOWING_PACKAGES}
+    image: wallfollowing:latest
+    container_name: follow_the_gap_py
+    command: ["python3", "/home/ubuntu/workspace/scripts/follow_the_gap_node.py"]
+    environment:
+      - LD_LIBRARY_PATH=/opt/libtorch/lib
+    profiles: ["py_pipeline"]
+
+  follow_the_gap_py_robot1:
+    extends: follow_the_gap_py
+    container_name: follow_the_gap_py_robot1
+    environment:
+      - ROBOT_INDEX=1
+    profiles: ["py_robot1"]
+
+  cmd_multiplexer_py:
+    <<: *package-base
+    build:
+      <<: *build-auna
+      args:
+        <<: *build-args
+        PACKAGE_NAMES: ${WALLFOLLOWING_PACKAGES}
+    image: wallfollowing:latest
+    container_name: cmd_multiplexer_py
+    command: ["python3", "/home/ubuntu/workspace/scripts/cmd_multiplexer_node.py"]
+    profiles: ["py_pipeline"]
+
+  cmd_multiplexer_py_robot1:
+    extends: cmd_multiplexer_py
+    container_name: cmd_multiplexer_py_robot1
+    environment:
+      - ROBOT_INDEX=1
+      - INITIAL_SOURCE=wallfollowing
+    profiles: ["py_robot1"]
+
+  #==============================================================================
   # SCAN COMPRESSION SERVICES (autoencoder encoder/decoder for latency experiments)
   #
   # Transport architecture via Docker IPC namespace isolation:

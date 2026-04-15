@@ -174,8 +174,8 @@ static sensor_msgs::msg::PointCloud2::ConstSharedPtr dequantizeIfQuantized(
 void PointCloudToLaserScanNode::cloudCallback(
   sensor_msgs::msg::PointCloud2::ConstSharedPtr cloud_msg)
 {
-  bool is_quantized = !cloud_msg->fields.empty() &&
-      cloud_msg->fields[0].datatype != sensor_msgs::msg::PointField::FLOAT32;
+  uint8_t field_type = cloud_msg->fields.empty()
+      ? sensor_msgs::msg::PointField::FLOAT32 : cloud_msg->fields[0].datatype;
 
   // build laserscan output
   auto scan_msg = std::make_unique<sensor_msgs::msg::LaserScan>();
@@ -203,10 +203,9 @@ void PointCloudToLaserScanNode::cloudCallback(
     scan_msg->ranges.assign(ranges_size, scan_msg->range_max + inf_epsilon_);
   }
 
-  if (is_quantized) {
-    // INT16 direct path: skip dequantize entirely.
-    // hypot(qx,qy)*INV_SCALE == hypot(x,y), atan2(qy,qx) == atan2(y,x).
-    constexpr double INV_SCALE = 0.001;
+  if (field_type == sensor_msgs::msg::PointField::INT16) {
+    // INT16 direct path: no dequantize, scale-invariant math
+    constexpr double INV_SCALE = 0.001;  // 1/1000
     const uint8_t * raw = cloud_msg->data.data();
     uint32_t point_step = cloud_msg->point_step;
     uint32_t n_points = cloud_msg->width * cloud_msg->height;
@@ -214,6 +213,31 @@ void PointCloudToLaserScanNode::cloudCallback(
     for (uint32_t i = 0; i < n_points; ++i) {
       const auto * pt = reinterpret_cast<const int16_t *>(raw + i * point_step);
       int16_t qx = pt[0], qy = pt[1], qz = pt[2];
+
+      double z = qz * INV_SCALE;
+      if (z > max_height_ || z < min_height_) { continue; }
+
+      double range = hypot(static_cast<double>(qx), static_cast<double>(qy)) * INV_SCALE;
+      if (range < range_min_ || range > range_max_) { continue; }
+
+      double angle = atan2(static_cast<double>(qy), static_cast<double>(qx));
+      if (angle < scan_msg->angle_min || angle > scan_msg->angle_max) { continue; }
+
+      int index = (angle - scan_msg->angle_min) / scan_msg->angle_increment;
+      if (range < scan_msg->ranges[index]) {
+        scan_msg->ranges[index] = range;
+      }
+    }
+  } else if (field_type == sensor_msgs::msg::PointField::INT8) {
+    // INT8 direct path: no dequantize, scale-invariant math
+    constexpr double INV_SCALE = 0.25;  // 1/4
+    const uint8_t * raw = cloud_msg->data.data();
+    uint32_t point_step = cloud_msg->point_step;
+    uint32_t n_points = cloud_msg->width * cloud_msg->height;
+
+    for (uint32_t i = 0; i < n_points; ++i) {
+      const auto * pt = reinterpret_cast<const int8_t *>(raw + i * point_step);
+      int8_t qx = pt[0], qy = pt[1], qz = pt[2];
 
       double z = qz * INV_SCALE;
       if (z > max_height_ || z < min_height_) { continue; }

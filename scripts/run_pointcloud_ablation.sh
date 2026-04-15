@@ -37,7 +37,9 @@ docker compose build gazebo pointcloud_to_laserscan 2>&1 | tail -5
 configure() {
   local mode=$1 speed=$2
   if [ "$mode" = "int16" ]; then
-    sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>true</quantize_pointcloud>|' "$URDF"
+    sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>int16</quantize_pointcloud>|' "$URDF"
+  elif [ "$mode" = "int8" ]; then
+    sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>int8</quantize_pointcloud>|' "$URDF"
   else
     sed -i 's|<quantize_pointcloud>[^<]*</quantize_pointcloud>|<quantize_pointcloud>false</quantize_pointcloud>|' "$URDF"
   fi
